@@ -9,9 +9,9 @@ macOS (Apple Silicon)：
 ```bash
 set -e
 V=0.10.0-k1
-sha=$(curl -fsSL "https://github.com/MiracleLau/genoffice-cli/releases/download/v$V/SHA256SUMS" | awk '$2 ~ /darwin-arm64/ {print $1}')
+sha=$(curl -fsSL --http1.1 --retry 3 "https://github.com/MiracleLau/genoffice-cli/releases/download/v$V/SHA256SUMS" | awk '$2 ~ /darwin-arm64/ {print $1}')
 tmp=$(mktemp -d)
-curl -fsSL "https://github.com/MiracleLau/genoffice-cli/releases/download/v$V/genoffice-$V-darwin-arm64.tar.gz" -o "$tmp/g.tgz"
+curl -fsSL --http1.1 --retry 3 "https://github.com/MiracleLau/genoffice-cli/releases/download/v$V/genoffice-$V-darwin-arm64.tar.gz" -o "$tmp/g.tgz"
 echo "$sha  $tmp/g.tgz" | shasum -a 256 -c -
 mkdir -p "$HOME/.local/share/genoffice"
 tar xzf "$tmp/g.tgz" -C "$HOME/.local/share/genoffice"
