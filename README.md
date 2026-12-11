@@ -4,40 +4,80 @@ koda 用的 genoffice 文档引擎发布包。**不是 genoffice 的官方仓库
 
 ## 装
 
-macOS (Apple Silicon)：
+一个平台一个包，包内自带运行时，不需要系统 node。先看 `SHA256SUMS` 取对应哈希再下——不要相信只跑 `curl | sh` 的写法。
 
 ```bash
 set -e
 V=0.10.0-k1
-sha=$(curl -fsSL --http1.1 --retry 3 "https://github.com/MiracleLau/genoffice-cli/releases/download/v$V/SHA256SUMS" | awk '$2 ~ /darwin-arm64/ {print $1}')
+case "$(uname -s)/$(uname -m)" in
+  Darwin/arm64)              plat=darwin-arm64;;
+  Darwin/x86_64)             plat=darwin-x64;;
+  Linux/x86_64)              plat=linux-x64;;
+  Linux/aarch64|Linux/arm64) plat=linux-arm64;;
+  *) echo "不支持的平台：Windows 见下文 PowerShell 段，其他平台从源码构建"; exit 1;;
+esac
+base="https://github.com/MiracleLau/genoffice-cli/releases/download/v$V"
+sha=$(curl -fsSL --http1.1 --retry 3 "$base/SHA256SUMS" | awk -v p="$plat" '$2 ~ p {print $1}')
 tmp=$(mktemp -d)
-curl -fsSL --http1.1 --retry 3 "https://github.com/MiracleLau/genoffice-cli/releases/download/v$V/genoffice-$V-darwin-arm64.tar.gz" -o "$tmp/g.tgz"
-echo "$sha  $tmp/g.tgz" | shasum -a 256 -c -
+curl -fsSL --http1.1 --retry 3 "$base/genoffice-$V-$plat.tar.gz" -o "$tmp/g.tgz"
+if command -v shasum >/dev/null 2>&1; then
+	echo "$sha  $tmp/g.tgz" | shasum -a 256 -c -
+else
+	echo "$sha  $tmp/g.tgz" | sha256sum -c -
+fi
 mkdir -p "$HOME/.local/share/genoffice"
 tar xzf "$tmp/g.tgz" -C "$HOME/.local/share/genoffice"
-ln -sfn "$HOME/.local/share/genoffice/genoffice-$V-darwin-arm64" "$HOME/.local/share/genoffice/current"
+ln -sfn "$HOME/.local/share/genoffice/genoffice-$V-$plat" "$HOME/.local/share/genoffice/current"
 "$HOME/.local/share/genoffice/current/genoffice" --version
 ```
 
-装完固定在 `~/.local/share/genoffice/current/genoffice`，不需要 `PATH`，不需要系统 node。
+Windows (PowerShell；Windows 10+ 自带 `tar`)：
+
+```powershell
+$V='0.10.0-k1'; $plat='windows-x64'
+$base="https://github.com/MiracleLau/genoffice-cli/releases/download/v$V"
+$dst="$env:LOCALAPPDATA\genoffice"; New-Item -ItemType Directory -Force $dst | Out-Null
+curl.exe -fsSL --http1.1 --retry 3 "$base/SHA256SUMS" -o "$dst\SHA256SUMS"
+$sha=(Select-String -Path "$dst\SHA256SUMS" -Pattern "$plat").Line.Split()[0]
+curl.exe -fsSL --http1.1 --retry 3 "$base/genoffice-$V-$plat.tar.gz" -o "$dst\g.tgz"
+$got=(Get-FileHash "$dst\g.tgz" -Algorithm SHA256).Hash.ToLower()
+if ($got -ne $sha) { throw "下载校验失败：$got" }
+tar xzf "$dst\g.tgz" -C $dst
+& "$dst\genoffice-$V-$plat\genoffice.cmd" --version
+```
+
+装完固定用全路径：Unix 是 `~/.local/share/genoffice/current/genoffice`，Windows 是 `%LOCALAPPDATA%\genoffice\genoffice-0.10.0-k1-windows-x64\genoffice.cmd`。不需要 `PATH`。
 
 ## 包里是什么
 
 | 文件 | 说明 |
 |---|---|
-| `genoffice` | 启动脚本，转调同目录的 `runtime/bun` |
-| `genoffice.cjs` | 32MB CLI bundle，docx / pptx / xlsx 引擎都在里面（jsdom 已内联） |
-| `runtime/bun` | 自带运行时，58MB，不依赖系统 node/bun |
+| `genoffice` / `genoffice.cmd` | 启动脚本，转调同目录的 `runtime/bun` |
+| `genoffice.cjs` | 31MB CLI bundle，docx / pptx / xlsx 引擎都在里面（jsdom 已内联） |
+| `runtime/bun` | 自带运行时（Windows 是 `bun.exe`），不依赖系统 node/bun |
+| `package.json` | `{"name":"genoffice"}`，上游靠它定位资源目录 |
 | `skills/genoffice/SKILL.md` | 上游自带的命令手册 |
+| `LICENSE` / `NOTICE` | Apache-2.0 |
 
-解包 89MB，压缩 27MB，冷启动约 0.24s。
+各平台实测（本仓库发布前跑过）：
+
+| 平台 | 包大小 | 解包 | 验证 |
+|---|---|---|---|
+| darwin-arm64 | 27MB | 89MB | `--version` / `docs read` / `docs apply` / `slides audit` / `create --spec` |
+| darwin-x64 | 29MB | 94MB | `--version` / `docs read` / `slides audit`（Rosetta 下跑，Intel 真机未跑） |
+| linux-arm64 | 43MB | 128MB | 干净 `debian:bookworm-slim` 容器里下载→校验→解包→`docs read` |
+| linux-x64 | 44MB | 130MB | 同上（amd64 模拟） |
+| windows-x64 | 45MB | 141MB | **未实测**（没有 Windows 环境），只有 `--version` 之外什么都没验过 |
+
+冷启动约 0.24s。Linux 包比 macOS 大，因为 bun 的 Linux 二进制本身更大（已压过，压不动）。
 
 ## 已知限制
 
-- macOS arm64 单平台构建；其他平台需要自行从上游构建。
 - 不含 Electron 渲染层：`render`、PDF 分页预览、`docx→pdf` 走应用导出的命令不可用（退出码 4）。结构编辑全部可用。
 - PPT 版式用本机已装字体度量，跨机器可能多一行/少一行。
-- 曾尝试 `bun build --compile` 的单文件版：pptx 可用，docx 在 jsdom 解析样式表时抛 `Attempted to assign to readonly property`（bun 编译态与 `bun run` 行为不一致），所以这里改为「bundle + bun 运行时」。
+- `bun` 需要 AVX 才能跑 x64 构建。极老的 x64 CPU、屏蔽了 AVX 的虚拟机会打印 `CPU lacks AVX support`；这种机器要把包里的 `runtime/bun` 换成 [bun-v1.3.10 的 `-baseline` 构建](https://github.com/oven-sh/bun/releases/tag/bun-v1.3.10)（同版本、同文件名，换完重跑即可）。
+- 曾尝试 `bun build --compile` 的单文件版：pptx 可用，docx 在 jsdom 解析样式表时抛 `Attempted to assign to readonly property`（bun 编译态与 `bun run` 行为不一致），所以改为「bundle + bun 运行时」。Node SEA 注入后启动 `SIGSEGV`，也否了。
+- 不想下 27–45MB、机器上已经有 node ≥22 或 bun 的话，只取 `genoffice.cjs`（约 6MB gz）加一个 shim 也能跑；各平台的包只是替你带好了运行时。
 
 ## 许可
 
