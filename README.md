@@ -8,7 +8,7 @@ koda 用的 genoffice 文档引擎发布包。**不是 genoffice 的官方仓库
 
 ```bash
 set -e
-V=0.10.0-k1
+V=0.10.0-k2
 case "$(uname -s)/$(uname -m)" in
   Darwin/arm64)              plat=darwin-arm64;;
   Darwin/x86_64)             plat=darwin-x64;;
@@ -34,7 +34,7 @@ ln -sfn "$HOME/.local/share/genoffice/genoffice-$V-$plat" "$HOME/.local/share/ge
 Windows (PowerShell；Windows 10+ 自带 `tar`)：
 
 ```powershell
-$V='0.10.0-k1'; $plat='windows-x64'
+$V='0.10.0-k2'; $plat='windows-x64'
 $base="https://github.com/MiracleLau/genoffice-cli/releases/download/v$V"
 $dst="$env:LOCALAPPDATA\genoffice"; New-Item -ItemType Directory -Force $dst | Out-Null
 curl.exe -fsSL --http1.1 --retry 3 "$base/SHA256SUMS" -o "$dst\SHA256SUMS"
@@ -46,7 +46,7 @@ tar xzf "$dst\g.tgz" -C $dst
 & "$dst\genoffice-$V-$plat\genoffice.cmd" --version
 ```
 
-装完固定用全路径：Unix 是 `~/.local/share/genoffice/current/genoffice`，Windows 是 `%LOCALAPPDATA%\genoffice\genoffice-0.10.0-k1-windows-x64\genoffice.cmd`。不需要 `PATH`。
+装完固定用全路径：Unix 是 `~/.local/share/genoffice/current/genoffice`，Windows 是 `%LOCALAPPDATA%\genoffice\genoffice-0.10.0-k2-windows-x64\genoffice.cmd`。不需要 `PATH`。
 
 ## 包里是什么
 
@@ -76,6 +76,7 @@ tar xzf "$dst\g.tgz" -C $dst
 - 不含 Electron 渲染层：`render`、PDF 分页预览、`docx→pdf` 走应用导出的命令不可用（退出码 4）。结构编辑全部可用。
 - PPT 版式用本机已装字体度量，跨机器可能多一行/少一行。
 - `bun` 需要 AVX 才能跑 x64 构建。极老的 x64 CPU、屏蔽了 AVX 的虚拟机会打印 `CPU lacks AVX support`；这种机器要把包里的 `runtime/bun` 换成 [bun-v1.3.10 的 `-baseline` 构建](https://github.com/oven-sh/bun/releases/tag/bun-v1.3.10)（同版本、同文件名，换完重跑即可）。
+- 需要桌面应用的命令——`render`、`open`、`selection`、`convert --to pdf`——直接返回 `code: 4 app_unavailable`，不会启动任何东西。`v0.10.0-k1` 在这里会尝试拉起 Electron 并弹一个「Unable to find Electron app at …/apps/shell」的窗口，`v0.10.0-k2` 已修（`appLaunch()` 只在真的存在 `apps/shell` 时才走 dev 分支）。
 - 曾尝试 `bun build --compile` 的单文件版：pptx 可用，docx 在 jsdom 解析样式表时抛 `Attempted to assign to readonly property`（bun 编译态与 `bun run` 行为不一致），所以改为「bundle + bun 运行时」。Node SEA 注入后启动 `SIGSEGV`，也否了。
 - 不想下 27–45MB、机器上已经有 node ≥22 或 bun 的话，只取 `genoffice.cjs`（约 6MB gz）加一个 shim 也能跑；各平台的包只是替你带好了运行时。
 
