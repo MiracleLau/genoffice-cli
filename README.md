@@ -8,7 +8,9 @@ koda 用的 genoffice 文档引擎发布包。**不是 genoffice 的官方仓库
 
 ```bash
 set -e
-V=0.10.0-k2
+V=$(curl -fsSIL --http1.1 --retry 5 --retry-all-errors -o /dev/null -w '%{url_effective}' \
+	https://github.com/MiracleLau/genoffice-cli/releases/latest | sed -n 's#.*/tag/v##p')
+[ -n "$V" ] || { echo "取不到最新版本号"; exit 1; }
 case "$(uname -s)/$(uname -m)" in
   Darwin/arm64)              plat=darwin-arm64;;
   Darwin/x86_64)             plat=darwin-x64;;
@@ -17,9 +19,11 @@ case "$(uname -s)/$(uname -m)" in
   *) echo "不支持的平台：Windows 见下文 PowerShell 段，其他平台从源码构建"; exit 1;;
 esac
 base="https://github.com/MiracleLau/genoffice-cli/releases/download/v$V"
-sha=$(curl -fsSL --http1.1 --retry 3 "$base/SHA256SUMS" | awk -v p="$plat" '$2 ~ p {print $1}')
+asset="genoffice-$V-$plat.tar.gz"
+sha=$(curl -fsSL --http1.1 --retry 5 --retry-all-errors "$base/SHA256SUMS" | awk -v f="$asset" '$2 == f {print $1}')
+[ -n "$sha" ] || { echo "这个发布里没有 $plat 的包"; exit 1; }
 tmp=$(mktemp -d)
-curl -fsSL --http1.1 --retry 3 "$base/genoffice-$V-$plat.tar.gz" -o "$tmp/g.tgz"
+curl -fsSL --http1.1 --retry 5 --retry-all-errors "$base/$asset" -o "$tmp/g.tgz"
 if command -v shasum >/dev/null 2>&1; then
 	echo "$sha  $tmp/g.tgz" | shasum -a 256 -c -
 else
@@ -34,11 +38,14 @@ ln -sfn "$HOME/.local/share/genoffice/genoffice-$V-$plat" "$HOME/.local/share/ge
 Windows (PowerShell；Windows 10+ 自带 `tar`)：
 
 ```powershell
-$V='0.10.0-k2'; $plat='windows-x64'
+$plat='windows-x64'
+$V=(curl.exe -fsSL --http1.1 "https://api.github.com/repos/MiracleLau/genoffice-cli/releases/latest" | ConvertFrom-Json).tag_name -replace '^v',''
+if (-not $V) { throw "取不到最新版本号" }
 $base="https://github.com/MiracleLau/genoffice-cli/releases/download/v$V"
 $dst="$env:LOCALAPPDATA\genoffice"; New-Item -ItemType Directory -Force $dst | Out-Null
 curl.exe -fsSL --http1.1 --retry 3 "$base/SHA256SUMS" -o "$dst\SHA256SUMS"
-$sha=(Select-String -Path "$dst\SHA256SUMS" -Pattern "$plat").Line.Split()[0]
+$asset="genoffice-$V-$plat.tar.gz"
+$sha=(Select-String -Path "$dst\SHA256SUMS" -Pattern $asset).Line.Split() | Where-Object { $_ -match '^[0-9a-f]{64}$' }
 curl.exe -fsSL --http1.1 --retry 3 "$base/genoffice-$V-$plat.tar.gz" -o "$dst\g.tgz"
 $got=(Get-FileHash "$dst\g.tgz" -Algorithm SHA256).Hash.ToLower()
 if ($got -ne $sha) { throw "下载校验失败：$got" }
@@ -46,7 +53,9 @@ tar xzf "$dst\g.tgz" -C $dst
 & "$dst\genoffice-$V-$plat\genoffice.cmd" --version
 ```
 
-装完固定用全路径：Unix 是 `~/.local/share/genoffice/current/genoffice`，Windows 是 `%LOCALAPPDATA%\genoffice\genoffice-0.10.0-k2-windows-x64\genoffice.cmd`。不需要 `PATH`。
+装完固定用全路径：Unix 是 `~/.local/share/genoffice/current/genoffice`，Windows 是 `%LOCALAPPDATA%\genoffice\genoffice-<版本>-windows-x64\genoffice.cmd`。不需要 `PATH`。
+
+版本号不写死：上面两段都是现取 `releases/latest`。上游引擎单独发版时，装新机器会自动拿到最新版；已经装好的机器不会自己升级——删掉 `current` 再跑一次安装即可。
 
 ## 包里是什么
 
