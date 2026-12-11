@@ -29,10 +29,12 @@ if command -v shasum >/dev/null 2>&1; then
 else
 	echo "$sha  $tmp/g.tgz" | sha256sum -c -
 fi
-mkdir -p "$HOME/.local/share/genoffice"
-tar xzf "$tmp/g.tgz" -C "$HOME/.local/share/genoffice"
-ln -sfn "$HOME/.local/share/genoffice/genoffice-$V-$plat" "$HOME/.local/share/genoffice/current"
-"$HOME/.local/share/genoffice/current/genoffice" --version
+inst="$HOME/.local/share/genoffice"
+mkdir -p "$inst"
+tar xzf "$tmp/g.tgz" -C "$inst"
+rm -rf "$inst/current"
+ln -s "$inst/genoffice-$V-$plat" "$inst/current"
+"$inst/current/genoffice" --version
 ```
 
 Windows (PowerShell；Windows 10+ 自带 `tar`)：
